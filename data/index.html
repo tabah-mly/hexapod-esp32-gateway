@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17151c">
+<title>Hexa | Rover Control</title>
+<style>
+    :root { color-scheme:dark; --accent:#ff9c4b; --ink:#17151c; --white:#f6f2f4; --header-top:max(20px, env(safe-area-inset-top)); }
+    * { box-sizing:border-box; }
+    html,body { width:100%; height:100%; margin:0; }
+    body { overflow:hidden; background:var(--ink); color:var(--white); font-family:Arial,Helvetica,sans-serif; }
+    .dashboard { position:relative; width:100%; height:100%; min-height:320px; }
+    .top-label { position:absolute; z-index:1; top:max(22px, env(safe-area-inset-top)); left:50%; transform:translateX(-50%); color:rgba(246,242,244,.86); font:600 13px Consolas,monospace; letter-spacing:4px; white-space:nowrap; text-shadow:0 1px 8px #000; pointer-events:none; }
+    .speed-indicator { position:absolute; z-index:2; top:var(--header-top); left:max(24px, env(safe-area-inset-left)); display:flex; align-items:center; gap:3px; padding:3px; border:1px solid rgba(230,225,235,.42); border-radius:8px; background:rgba(9,8,12,.55); }
+    .speed-option { min-width:70px; padding:7px 9px; border:0; border-radius:5px; color:rgba(246,242,244,.58); background:transparent; font:600 10px Consolas,monospace; letter-spacing:1px; cursor:pointer; }
+    .speed-option[aria-pressed="true"] { color:#17151c; background:var(--accent); box-shadow:0 0 9px rgba(255,156,75,.38); }
+    .status { position:absolute; z-index:2; top:var(--header-top); right:max(24px, env(safe-area-inset-right)); display:flex; align-items:center; gap:12px; color:rgba(246,242,244,.82); font:12px Consolas,monospace; letter-spacing:1px; }
+    .signal-group { position:absolute; z-index:2; top:var(--header-top); left:calc(max(24px, env(safe-area-inset-left)) + 170px); display:flex; align-items:center; height:34px; color:rgba(246,242,244,.82); }
+    button { -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+    .fullscreen-button { display:grid; place-items:center; width:34px; height:34px; padding:0; color:rgba(246,242,244,.78); background:rgba(9,8,12,.55); border:1px solid rgba(230,225,235,.42); border-radius:9px; cursor:pointer; transition:color .15s,border-color .15s,box-shadow .15s; }
+    .fullscreen-button:hover { color:var(--accent); border-color:rgba(255,156,75,.8); box-shadow:0 0 10px rgba(255,156,75,.18); }
+    .fullscreen-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+    .fullscreen-button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+    .telemetry { display:flex; align-items:center; gap:12px; }
+    .telemetry-item { display:flex; flex-direction:column; gap:3px; min-width:47px; }
+    .telemetry-label { color:rgba(246,242,244,.48); font:600 7px Consolas,monospace; letter-spacing:1.2px; }
+    .telemetry-value { color:rgba(246,242,244,.88); font:11px Consolas,monospace; white-space:nowrap; }
+    .telemetry-value .unit { color:rgba(246,242,244,.58); font-size:9px; }
+    .time-display { display:flex; align-items:center; justify-content:center; gap:8px; width:110px; height:34px; border:1px solid rgba(230,225,235,.42); border-radius:9px; color:rgba(246,242,244,.86); background:rgba(9,8,12,.55); font:11px Consolas,monospace; letter-spacing:1.5px; white-space:nowrap; }
+    .time-display svg { width:15px; height:15px; fill:none; stroke:rgba(246,242,244,.66); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+    .controls { position:absolute; inset:0; display:flex; justify-content:space-between; align-items:flex-end; padding:env(safe-area-inset-top) max(8%, env(safe-area-inset-right)) max(3%, env(safe-area-inset-bottom)) max(8%, env(safe-area-inset-left)); }
+    .joystick { display:block; width:min(31vw,340px); min-width:190px; aspect-ratio:1; touch-action:none; user-select:none; }
+    .robot-showcase { position:absolute; z-index:0; top:50%; left:50%; width:min(84vw,1000px); max-height:60vh; margin:0; transform:translate(-50%,-50%); display:grid; place-items:center; pointer-events:none; }
+    .robot-showcase::before { content:""; position:absolute; inset:19% 14%; border-radius:50%; background:radial-gradient(ellipse,rgba(255,156,75,.13),rgba(255,156,75,.035) 42%,transparent 72%); filter:blur(14px); }
+    .robot-showcase img { position:relative; display:block; width:100%; max-height:60vh; object-fit:contain; filter:brightness(1.3) contrast(1.08) drop-shadow(0 8px 22px rgba(0,0,0,.45)); }
+    .joystick-unit { position:static; display:flex; flex-direction:column; align-items:center; }
+    .joystick-position { position:absolute; z-index:2; top:74%; display:flex; flex-direction:column; gap:4px; width:55px; padding:7px 8px; border:1px solid rgba(230,225,235,.3); border-radius:7px; background:rgba(9,8,12,.78); color:rgba(246,242,244,.52); font:600 8px Consolas,monospace; letter-spacing:.7px; }
+    .joystick-position.left { left:31%; }
+    .joystick-position.right { right:31%; }
+    .joystick-position span { display:flex; justify-content:space-between; align-items:center; gap:4px; }
+    .joystick-position b { min-width:23px; color:rgba(246,242,244,.9); font-weight:500; text-align:right; font-variant-numeric:tabular-nums; }
+    .side-buttons { position:absolute; z-index:2; top:max(68px, calc(env(safe-area-inset-top) + 48px)); display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:3px; padding:4px; border:1px solid rgba(230,225,235,.42); border-radius:12px; background:rgba(9,8,12,.72); box-shadow:0 5px 18px rgba(0,0,0,.22); }
+    .group-title { grid-column:1 / -1; padding:3px 7px 5px; color:rgba(246,242,244,.58); font:600 9px Consolas,monospace; letter-spacing:2px; text-align:center; }
+    .side-buttons.left { left:max(24px, env(safe-area-inset-left)); }
+    .side-buttons.right { right:max(24px, env(safe-area-inset-right)); }
+    .control-button { display:flex; align-items:center; gap:6px; width:94px; min-height:36px; padding:0 7px; color:rgba(246,242,244,.64); background:transparent; border:1px solid transparent; border-radius:8px; cursor:pointer; }
+    .control-button[aria-pressed="true"] { color:#17151c; background:var(--accent); box-shadow:0 0 10px rgba(255,156,75,.3); }
+    .control-button svg { flex:0 0 auto; width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .button-label { overflow:hidden; font:600 9px Consolas,monospace; letter-spacing:.35px; text-align:left; white-space:nowrap; }
+    .mode-readout { position:absolute; z-index:2; left:50%; bottom:max(14px, env(safe-area-inset-bottom)); width:190px; min-height:34px; display:flex; align-items:center; justify-content:center; gap:5px; transform:translateX(-50%); padding:7px 10px; border:1px solid rgba(230,225,235,.28); border-radius:7px; color:rgba(246,242,244,.78); background:rgba(9,8,12,.62); font:10px Consolas,monospace; letter-spacing:1px; white-space:nowrap; }
+    .mode-readout strong { color:var(--accent); font-weight:600; }
+    .safety-button { position:absolute; z-index:3; bottom:max(24px, env(safe-area-inset-bottom)); display:grid; place-items:center; width:34px; height:34px; padding:0; border:1px solid rgba(230,225,235,.42); border-radius:9px; color:rgba(246,242,244,.78); background:rgba(9,8,12,.55); cursor:pointer; transition:color .15s,border-color .15s,box-shadow .15s; }
+    .safety-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+    .stop-button { left:max(24px, env(safe-area-inset-left)); color:#ff8f83; border-color:rgba(255,143,131,.62); }
+    .stop-button:hover { background:rgba(133,35,40,.32); box-shadow:0 0 13px rgba(255,92,82,.2); }
+    .home-button { right:max(24px, env(safe-area-inset-right)); }
+    .home-button:hover { color:var(--accent); border-color:rgba(255,156,75,.8); box-shadow:0 0 10px rgba(255,156,75,.18); }
+    @media(max-width:600px) {
+        :root { --header-top:max(14px, env(safe-area-inset-top)); }
+        .top-label { top:max(48px, calc(env(safe-area-inset-top) + 40px)); font-size:11px; letter-spacing:3px; }
+        .status { right:max(10px, env(safe-area-inset-right)); gap:7px; }
+        .signal-group { left:calc(max(12px, env(safe-area-inset-left)) + 120px); height:29px; }
+        .telemetry { gap:7px; }
+        .telemetry-item { min-width:39px; gap:2px; }
+        .telemetry-label { font-size:6px; letter-spacing:.7px; }
+        .telemetry-value { font-size:9px; }
+        .telemetry-value .unit { font-size:8px; }
+        .fullscreen-button { width:29px; height:29px; border-radius:7px; }
+        .time-display { width:65px; height:29px; gap:4px; border-radius:7px; font-size:9px; letter-spacing:.5px; }
+        .time-display svg { width:13px; height:13px; }
+        .speed-indicator { left:max(12px, env(safe-area-inset-left)); }
+        .speed-option { min-width:54px; padding:7px 5px; font-size:9px; }
+        .controls { padding:env(safe-area-inset-top) max(7%, env(safe-area-inset-right)) max(9%, env(safe-area-inset-bottom)) max(7%, env(safe-area-inset-left)); }
+        .joystick { width:46vw; min-width:125px; }
+        .robot-showcase { top:51%; width:min(92vw,740px); max-height:54vh; }
+        .robot-showcase img { max-height:54vh; }
+        .joystick-unit { position:relative; gap:6px; }
+        .joystick-position { position:static; flex-direction:row; gap:9px; width:auto; min-width:100px; padding:5px 8px; font-size:8px; }
+        .joystick-position span { justify-content:flex-start; gap:5px; }
+        .joystick-position b { min-width:34px; }
+        .side-buttons { gap:3px; padding:4px; border-radius:10px; }
+        .side-buttons { top:max(78px, calc(env(safe-area-inset-top) + 66px)); }
+        .side-buttons.left { left:max(8px, env(safe-area-inset-left)); }
+        .side-buttons.right { right:max(8px, env(safe-area-inset-right)); }
+        .control-button { width:66px; min-height:33px; gap:4px; padding:0 5px; border-radius:7px; }
+        .control-button svg { width:15px; height:15px; }
+        .button-label { font-size:8px; letter-spacing:0; }
+        .mode-readout { bottom:max(9px, env(safe-area-inset-bottom)); width:170px; min-height:31px; font-size:9px; padding:6px 8px; }
+        .safety-button { bottom:max(9px, env(safe-area-inset-bottom)); width:29px; height:29px; border-radius:7px; }
+        .safety-button svg { width:16px; height:16px; }
+        .stop-button { left:max(12px, env(safe-area-inset-left)); }
+        .home-button { right:max(12px, env(safe-area-inset-right)); }
+    }
+    @media(max-height:420px) {
+        .controls { padding-bottom:max(2%, env(safe-area-inset-bottom)); }
+        .joystick { width:min(48vh,260px); min-width:115px; }
+    }
+</style>
+</head>
+<body>
+<main class="dashboard">
+    <div class="top-label">HEXA CONTROL</div>
+    <div class="speed-indicator" role="group" aria-label="Speed mode">
+        <button class="speed-option" type="button" data-speed="normal" aria-pressed="true">NORMAL</button>
+        <button class="speed-option" type="button" data-speed="slow" aria-pressed="false">SLOW</button>
+    </div>
+    <div class="signal-group" aria-label="Signal and latency telemetry">
+        <div class="telemetry" aria-live="polite">
+            <span class="telemetry-item"><span class="telemetry-label">SIGNAL</span><span class="telemetry-value" id="signal-value">-- <span class="unit">dBm</span></span></span>
+            <span class="telemetry-item"><span class="telemetry-label">LATENCY</span><span class="telemetry-value" id="latency-value">-- <span class="unit">ms</span></span></span>
+        </div>
+    </div>
+    <div class="status" aria-label="Battery and current telemetry">
+        <div class="telemetry" aria-live="polite">
+            <span class="telemetry-item"><span class="telemetry-label">BATTERY</span><span class="telemetry-value" id="voltage-value">--.- <span class="unit">V</span></span></span>
+            <span class="telemetry-item"><span class="telemetry-label">CURRENT</span><span class="telemetry-value" id="current-value">--.- <span class="unit">A</span></span></span>
+        </div>
+        <div class="time-display" role="timer" aria-label="Local time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="local-time">--:--</span></div>
+        <button class="fullscreen-button" id="fullscreen-button" type="button" aria-label="Enter fullscreen" title="Enter fullscreen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4M16 4h4v4M20 16v4h-4M4 16v4h4"/></svg>
+        </button>
+    </div>
+    <figure class="robot-showcase" aria-label="Hexapod robot model">
+        <img src="hexapod-model.webp" alt="Hexapod robot with orange frame and six articulated legs">
+    </figure>
+    <nav class="side-buttons left" aria-label="Walking gait">
+        <span class="group-title">GAIT</span>
+        <button class="control-button selection-button" type="button" data-group="gait" data-value="Tripod" aria-label="Tripod gait" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12q2.5 2 5 0t5 0 5 0 5 0"/><path d="M2 19q2.5 2 5 0t5 0 5 0 5 0"/><path d="M2 5q2.5 2 5 0t5 0 5 0 5 0"/></svg><span class="button-label">TRIPOD</span></button>
+        <button class="control-button selection-button" type="button" data-group="gait" data-value="Wave" aria-label="Wave gait" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"/></svg><span class="button-label">WAVE</span></button>
+        <button class="control-button selection-button" type="button" data-group="gait" data-value="Ripple" aria-label="Ripple gait" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 10v3m4-7v11m4-14v18m4-13v7m4-10v13m4-8v3"/></svg><span class="button-label">RIPPLE</span></button>
+        <button class="control-button selection-button" type="button" data-group="gait" data-value="Tetrapod" aria-label="Tetrapod gait" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2q2 2.5 0 5t0 5t0 5t0 5m7-20q2 2.5 0 5t0 5t0 5t0 5M5 2q2 2.5 0 5t0 5t0 5t0 5"/></svg><span class="button-label">TETRAPOD</span></button>
+    </nav>
+    <nav class="side-buttons right" aria-label="Control mode">
+        <span class="group-title">MODE</span>
+        <button class="control-button selection-button" type="button" data-group="mode" data-value="Translate" aria-label="Translate mode" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m11 17 5-5 5 5"/><path d="m3 7 5 5 5-5"/></svg><span class="button-label">TRANSLATE</span></button>
+        <button class="control-button selection-button" type="button" data-group="mode" data-value="Rotate" aria-label="Rotate mode" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg><span class="button-label">ROTATE</span></button>
+        <button class="control-button selection-button" type="button" data-group="mode" data-value="Leg lift" aria-label="One leg lift mode" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 8v8"/><path d="M2.7 10.3a2.41 2.41 0 0 0 0 3.41l7.59 7.59a2.41 2.41 0 0 0 3.41 0l7.59-7.59a2.41 2.41 0 0 0 0-3.41L13.7 2.71a2.41 2.41 0 0 0-3.41 0z"/><path d="M8 12h8"/></svg><span class="button-label">LEG LIFT</span></button>
+        <button class="control-button selection-button" type="button" data-group="mode" data-value="Servo calibration" aria-label="Servo calibration mode" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg><span class="button-label">CALIBRATE</span></button>
+    </nav>
+    <section class="controls" aria-label="Rover joysticks">
+        <div class="joystick-unit">
+            <div class="joystick-position left" id="left-position" aria-label="Left joystick position"><span>X <b data-axis="x">0</b></span><span>Y <b data-axis="y">0</b></span></div>
+            <canvas class="joystick" id="left-joystick" aria-label="Left joystick"></canvas>
+        </div>
+        <div class="joystick-unit">
+            <div class="joystick-position right" id="right-position" aria-label="Right joystick position"><span>X <b data-axis="x">0</b></span><span>Y <b data-axis="y">0</b></span></div>
+            <canvas class="joystick" id="right-joystick" aria-label="Right joystick"></canvas>
+        </div>
+    </section>
+    <button class="safety-button stop-button" id="stop-button" type="button" aria-label="Stop robot" title="Stop">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+    </button>
+    <button class="safety-button home-button" id="home-button" type="button" aria-label="Return robot to home position" title="Home">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
+    </button>
+    <div class="mode-readout" id="mode-readout" aria-live="polite">SYSTEM <strong id="active-selection">READY</strong></div>
+</main>
+<script>
+// Set true to move the orange arcs with the position indicator; false keeps them centered.
+const FOLLOW_INDICATOR = false;
+
+class Joystick {
+    constructor(canvas, name, positionDisplay) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext("2d");
+        this.name = name;
+        this.positionDisplay = positionDisplay;
+        this.value = { x: 0, y: 0 };
+        this.pointerId = null;
+        this.knobX = 0;
+        this.knobY = 0;
+        this.icons = iconAssets;
+        this.resize();
+        new ResizeObserver(() => this.resize()).observe(canvas);
+        canvas.addEventListener("pointerdown", event => this.start(event));
+        canvas.addEventListener("pointermove", event => this.move(event));
+        canvas.addEventListener("pointerup", event => this.stop(event));
+        canvas.addEventListener("pointercancel", event => this.stop(event));
+        canvas.addEventListener("lostpointercapture", event => this.stop(event));
+    }
+
+    resize() {
+        const rect = this.canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        this.width = rect.width;
+        this.height = rect.height;
+        this.canvas.width = Math.round(rect.width * dpr);
+        this.canvas.height = Math.round(rect.height * dpr);
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.cx = this.width / 2;
+        this.cy = this.height / 2;
+        this.radius = Math.min(this.width, this.height) * 0.46;
+        this.knobRadius = this.radius * 0.16;
+        this.travel = this.radius * 0.55;
+        this.draw();
+    }
+
+    start(event) {
+        if (this.pointerId !== null) return;
+        this.pointerId = event.pointerId;
+        this.canvas.setPointerCapture(event.pointerId);
+        this.move(event);
+    }
+
+    move(event) {
+        if (event.pointerId !== this.pointerId) return;
+        const rect = this.canvas.getBoundingClientRect();
+        let dx = event.clientX - rect.left - this.cx;
+        let dy = event.clientY - rect.top - this.cy;
+        const distance = Math.hypot(dx, dy);
+        if (distance > this.travel) {
+            const scale = this.travel / distance;
+            dx *= scale;
+            dy *= scale;
+        }
+        this.knobX = dx;
+        this.knobY = dy;
+        this.value = {
+            x: Number((dx / this.travel).toFixed(3)),
+            y: Number((-dy / this.travel).toFixed(3))
+        };
+        this.draw();
+        this.logPosition();
+    }
+
+    stop(event) {
+        if (event.pointerId !== this.pointerId) return;
+        this.reset();
+    }
+
+    reset() {
+        this.pointerId = null;
+        this.knobX = 0;
+        this.knobY = 0;
+        this.value = { x: 0, y: 0 };
+        this.draw();
+        this.logPosition();
+    }
+
+    logPosition() {
+        this.positionDisplay.querySelector('[data-axis="x"]').textContent = Math.round(this.value.x * 100);
+        this.positionDisplay.querySelector('[data-axis="y"]').textContent = Math.round(this.value.y * 100);
+        console.log(`${this.name} joystick:`, { x: this.value.x, y: this.value.y });
+    }
+
+    draw() {
+        const ctx = this.ctx;
+        const { cx, cy, radius: r } = this;
+        ctx.clearRect(0, 0, this.width, this.height);
+
+        // Dark circular control face, with the thin outer rim seen in the reference.
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(9,8,12,.64)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(230,225,235,.38)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        const iconDistance = r * .79;
+        const iconSize = r * .14;
+        const drawIcon = (icon, x, y, size = iconSize) => {
+            if (!icon || !icon.complete || !icon.naturalWidth) return;
+            ctx.save();
+            ctx.drawImage(icon, x - size / 2, y - size / 2, size, size);
+            ctx.restore();
+        };
+
+        if (this.name === "left") {
+            drawIcon(this.icons.layerUp, cx, cy - iconDistance, iconSize * 1.3);
+            drawIcon(this.icons.rotateCw, cx + iconDistance, cy);
+            drawIcon(this.icons.layerDown, cx, cy + iconDistance, iconSize * 1.3);
+            drawIcon(this.icons.rotateCcw, cx - iconDistance, cy);
+        } else {
+            drawIcon(this.icons.chevronUp, cx, cy - iconDistance);
+            drawIcon(this.icons.chevronRight, cx + iconDistance, cy);
+            drawIcon(this.icons.chevronDown, cx, cy + iconDistance);
+            drawIcon(this.icons.chevronLeft, cx - iconDistance, cy);
+        }
+
+        // The smaller inner circle and amber arcs move together as the indicator.
+        const kx = cx + this.knobX;
+        const ky = cy + this.knobY;
+        ctx.beginPath();
+        ctx.arc(kx, ky, r * .42, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(23,21,28,.48)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(220,214,225,.58)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.strokeStyle = "#ff9c4b";
+        ctx.lineWidth = Math.max(3, r * .050);
+        ctx.lineCap = "round";
+        ctx.shadowColor = "#ff8738";
+        ctx.shadowBlur = 8;
+        const arcHalfLength = 0.40;
+        const arcX = FOLLOW_INDICATOR ? kx : cx;
+        const arcY = FOLLOW_INDICATOR ? ky : cy;
+        ctx.beginPath();
+        ctx.arc(arcX, arcY, r * .42, -Math.PI / 2 - arcHalfLength, -Math.PI / 2 + arcHalfLength);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(arcX, arcY, r * .42, -arcHalfLength, arcHalfLength);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(arcX, arcY, r * .42, Math.PI / 2 - arcHalfLength, Math.PI / 2 + arcHalfLength);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(arcX, arcY, r * .42, Math.PI - arcHalfLength, Math.PI + arcHalfLength);
+        ctx.stroke();
+        ctx.restore();
+
+        // Keep the fingerprint above the amber arcs.
+        drawIcon(this.icons.fingerprint, kx, ky, r * .34);
+    }
+}
+
+const inlineSvgIcons = {
+    layerUp: '<path d="M12 14V4"/><path d="M7.674 10.774 2.58 13.09a1 1 0 0 0 0 1.822l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9a1 1 0 0 0 .59-.92 1 1 0 0 0-.59-.922l-5.078-2.308"/><path d="m9 7 3-3 3 3"/>',
+    layerDown: '<path d="M12 10v10"/><path d="M22 10a1 1 0 0 1-.59.92l-5.077 2.308"/><path d="M22.017 10.005a1 1 0 0 0-.597-.916l-8.59-3.91a2 2 0 0 0-1.66.001L2.6 9.08a1 1 0 0 0-.02 1.831l5.093 2.316"/><path d="m9 17 3 3 3-3"/>',
+    rotateCcw: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    rotateCw: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+    chevronUp: '<path d="m18 15-6-6-6 6"/>',
+    chevronDown: '<path d="m6 9 6 6 6-6"/>',
+    chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    fingerprint: '<path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>'
+};
+
+const iconAssets = {};
+Object.entries(inlineSvgIcons).forEach(([key, paths]) => {
+    const icon = new Image();
+    icon.onload = () => joysticks?.forEach(joystick => joystick.draw());
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+    icon.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    iconAssets[key] = icon;
+});
+
+const joysticks = [
+    new Joystick(document.getElementById("left-joystick"), "left", document.getElementById("left-position")),
+    new Joystick(document.getElementById("right-joystick"), "right", document.getElementById("right-position"))
+];
+
+// -----------------------------------------------------------------------------
+// HEXA CONTROL transport
+// WebSocket -> ESP32 -> UART -> Arduino Mega.
+// The ESP32 accepts small CSV lines; no JSON parser is needed on the MCU.
+// -----------------------------------------------------------------------------
+const controlState = {
+    mode: 0,       // 0 idle, 1 walk, 2 translate, 3 rotate, 4 leg lift, 99 calibrate
+    gait: 0,       // 0 tripod, 1 wave, 2 ripple, 3 tetrapod
+    speed: 0,      // 0 normal/fast, 1 slow
+    connected: false
+};
+
+const MODE_VALUES = {
+    "Translate": 2,
+    "Rotate": 3,
+    "Leg lift": 4,
+    "Servo calibration": 99
+};
+const GAIT_VALUES = { "Tripod": 0, "Wave": 1, "Ripple": 2, "Tetrapod": 3 };
+
+let controlSocket = null;
+let reconnectTimer = null;
+let controlTimer = null;
+let pingTimer = null;
+const signalValue = document.getElementById("signal-value");
+const latencyValue = document.getElementById("latency-value");
+const voltageValue = document.getElementById("voltage-value");
+const currentValue = document.getElementById("current-value");
+
+function setConnection(connected) {
+    controlState.connected = connected;
+    if (!connected) {
+        signalValue.innerHTML = '-- <span class="unit">dBm</span>';
+        latencyValue.innerHTML = '-- <span class="unit">ms</span>';
+        voltageValue.innerHTML = '--.- <span class="unit">V</span>';
+        currentValue.innerHTML = '--.- <span class="unit">A</span>';
+    }
+}
+
+function wsSend(message) {
+    if (controlSocket && controlSocket.readyState === WebSocket.OPEN) {
+        controlSocket.send(message);
+        return true;
+    }
+    return false;
+}
+
+function sendEvent(name) {
+    wsSend(`E,${name}`);
+}
+
+function axisToInteger(value) {
+    return Math.max(-100, Math.min(100, Math.round(value * 100)));
+}
+
+function sendControlFrame() {
+    if (!controlSocket || controlSocket.readyState !== WebSocket.OPEN) return;
+    const left = joysticks[0].value;
+    const right = joysticks[1].value;
+    const frame = [
+        "C",
+        controlState.mode,
+        controlState.gait,
+        controlState.speed,
+        axisToInteger(left.x),
+        axisToInteger(left.y),
+        axisToInteger(right.x),
+        axisToInteger(right.y)
+    ].join(",");
+    wsSend(frame);
+}
+
+function setReadout(group, value) {
+    document.getElementById("mode-readout").firstChild.textContent = `${group} `;
+    document.getElementById("active-selection").textContent = value.toUpperCase();
+}
+
+function resetJoysticks() {
+    joysticks.forEach(joystick => joystick.reset());
+}
+
+function selectGait(button) {
+    const gaitName = button.dataset.value;
+    controlState.gait = GAIT_VALUES[gaitName];
+    controlState.mode = 1;
+
+    // Only one item may be selected across the gait AND mode controls.
+    document.querySelectorAll(".selection-button").forEach(option => {
+        option.setAttribute("aria-pressed", String(option === button));
+    });
+
+    resetJoysticks();
+    sendEvent("ARM");
+    setReadout("GAIT", gaitName);
+    sendControlFrame();
+}
+
+function selectMode(button) {
+    const modeName = button.dataset.value;
+    controlState.mode = MODE_VALUES[modeName];
+
+    // Selecting a non-walking mode also clears the selected gait button.
+    document.querySelectorAll(".selection-button").forEach(option => {
+        option.setAttribute("aria-pressed", String(option === button));
+    });
+
+    resetJoysticks();
+    sendEvent("ARM");
+    setReadout("MODE", modeName);
+    sendControlFrame();
+}
+
+function setStoppedUi(label = "STOPPED") {
+    controlState.mode = 0;
+    resetJoysticks();
+    document.querySelectorAll(".selection-button").forEach(option => {
+        option.setAttribute("aria-pressed", "false");
+    });
+    setReadout("SYSTEM", label);
+    sendControlFrame();
+}
+
+function connectControlSocket() {
+    if (controlSocket && (controlSocket.readyState === WebSocket.OPEN || controlSocket.readyState === WebSocket.CONNECTING)) return;
+
+    const host = location.hostname || "192.168.4.1";
+    const socketUrl = `ws://${host}:81/`;
+    controlSocket = new WebSocket(socketUrl);
+
+    controlSocket.addEventListener("open", () => {
+        setConnection(true);
+        // Deliberately do not ARM on connection. The operator must select a gait/mode.
+        sendControlFrame();
+    });
+
+    controlSocket.addEventListener("message", event => {
+        const message = String(event.data || "");
+        if (message.startsWith("PONG,")) {
+            const sentAt = Number(message.slice(5));
+            if (Number.isFinite(sentAt)) {
+                latencyValue.innerHTML = `${Math.max(0, Date.now() - sentAt)} <span class="unit">ms</span>`;
+            }
+            return;
+        }
+
+        try {
+            const data = JSON.parse(message);
+            if (data.type === "radio") {
+                if (data.hasRssi && Number.isFinite(data.rssi)) {
+                    signalValue.innerHTML = `${data.rssi} <span class="unit">dBm</span>`;
+                }
+            } else if (data.type === "power") {
+                if (Number.isFinite(data.voltage)) {
+                    voltageValue.innerHTML = `${data.voltage.toFixed(2)} <span class="unit">V</span>`;
+                }
+                if (Number.isFinite(data.current)) {
+                    currentValue.innerHTML = `${data.current.toFixed(2)} <span class="unit">A</span>`;
+                }
+            } else if (data.type === "servos" && Array.isArray(data.angles)) {
+                // Kept available for a future joint monitor / live 3D visualization.
+                window.hexapodServoAngles = data.angles;
+            } else if (data.type === "robot") {
+                window.hexapodRobotStatus = data;
+            }
+        } catch (error) {
+            console.debug("Unrecognized ESP32 message:", message);
+        }
+    });
+
+    controlSocket.addEventListener("close", () => {
+        setConnection(false);
+        controlState.mode = 0;
+        resetJoysticks();
+        document.querySelectorAll(".selection-button").forEach(option => {
+            option.setAttribute("aria-pressed", "false");
+        });
+        setReadout("SYSTEM", "LINK LOST");
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(connectControlSocket, 1500);
+    });
+
+    controlSocket.addEventListener("error", () => {
+        setConnection(false);
+        try { controlSocket.close(); } catch (_) {}
+    });
+}
+
+// STOP freezes the Mega's current servo targets. It does not cut servo power.
+document.getElementById("stop-button").addEventListener("click", () => {
+    sendEvent("STOP");
+    setStoppedUi("STOPPED");
+});
+
+document.getElementById("home-button").addEventListener("click", () => {
+    resetJoysticks();
+    controlState.mode = 0;
+    document.querySelectorAll(".selection-button").forEach(option => {
+        option.setAttribute("aria-pressed", "false");
+    });
+    sendEvent("HOME");
+    setReadout("SYSTEM", "HOME");
+    sendControlFrame();
+});
+
+document.querySelectorAll(".speed-option").forEach(button => {
+    button.addEventListener("click", () => {
+        document.querySelectorAll(".speed-option").forEach(option => {
+            option.setAttribute("aria-pressed", String(option === button));
+        });
+        controlState.speed = button.dataset.speed === "slow" ? 1 : 0;
+        sendControlFrame();
+    });
+});
+
+document.querySelectorAll(".selection-button").forEach(button => {
+    button.addEventListener("click", () => {
+        if (button.dataset.group === "gait") selectGait(button);
+        else selectMode(button);
+    });
+});
+
+// Control frames are sent continuously so the Mega can detect a lost link.
+controlTimer = setInterval(sendControlFrame, 20);
+pingTimer = setInterval(() => {
+    if (controlSocket && controlSocket.readyState === WebSocket.OPEN) {
+        wsSend(`P,${Date.now()}`);
+    }
+}, 1000);
+connectControlSocket();
+
+const fullscreenButton = document.getElementById("fullscreen-button");
+const fullscreenIcon = fullscreenButton.querySelector("svg");
+
+function updateLocalTime() {
+    document.getElementById("local-time").textContent = new Intl.DateTimeFormat(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+    }).format(new Date());
+}
+updateLocalTime();
+setInterval(updateLocalTime, 1000);
+
+function syncFullscreenButton() {
+    const isFullscreen = Boolean(document.fullscreenElement);
+    fullscreenButton.setAttribute("aria-label", isFullscreen ? "Exit fullscreen" : "Enter fullscreen");
+    fullscreenButton.title = isFullscreen ? "Exit fullscreen" : "Enter fullscreen";
+    fullscreenIcon.innerHTML = isFullscreen
+        ? '<path d="M4 8h4V4M20 8h-4V4M16 20v-4h4M8 20v-4H4"/>'
+        : '<path d="M8 4H4v4M16 4h4v4M20 16v4h-4M4 16v4h4"/>';
+}
+
+fullscreenButton.addEventListener("click", async () => {
+    try {
+        if (document.fullscreenElement) {
+            await document.exitFullscreen();
+        } else if (document.documentElement.requestFullscreen) {
+            await document.documentElement.requestFullscreen();
+        } else {
+            console.warn("Fullscreen is not supported by this browser.");
+        }
+    } catch (error) {
+        console.warn("Could not change fullscreen mode:", error);
+    }
+    syncFullscreenButton();
+});
+document.addEventListener("fullscreenchange", syncFullscreenButton);
+syncFullscreenButton();
+</script>
+</body>
+</html>
