@@ -6,11 +6,16 @@ const int WIFI_CHANNEL = 1;
 
 ControllerFrame receivedFrame = {};
 volatile bool newData = false;
+bool connectionNotified = false;
 
 void onDataRecv(const uint8_t* mac_or_info, const uint8_t* data, int len) {
   if (len == sizeof(ControllerFrame)) {
     memcpy(&receivedFrame, data, sizeof(ControllerFrame));
     newData = true;
+    if (!connectionNotified) {
+      connectionNotified = true;
+      Serial.println("Remote connected!");
+    }
   } else if (data == NULL && mac_or_info != NULL) {
     memcpy(&receivedFrame, mac_or_info, sizeof(ControllerFrame));
     newData = true;
